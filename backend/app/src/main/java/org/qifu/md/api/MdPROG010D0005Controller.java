@@ -158,6 +158,8 @@ public class MdPROG010D0005Controller extends CoreApiSupport {
         DefaultControllerJsonResultObj<MdInsightRecommendation> result = initDefaultJsonResult();
         try {
             validateRecommendation(result, request, true);
+            request.setActionItemOid(null);
+            request.setActionCreatedFlag("N");
             normalizeRecommendation(request);
             setDefaultResponseJsonResult(recommendationService.insert(request), result);
         } catch (ServiceException | ControllerException e) {
@@ -174,6 +176,9 @@ public class MdPROG010D0005Controller extends CoreApiSupport {
         DefaultControllerJsonResultObj<MdInsightRecommendation> result = initDefaultJsonResult();
         try {
             validateRecommendation(result, request, false);
+            MdInsightRecommendation stored = recommendationService.selectByEntityPrimaryKey(request).getValueEmptyThrowMessage();
+            request.setActionItemOid(stored.getActionItemOid());
+            request.setActionCreatedFlag(stored.getActionCreatedFlag());
             normalizeRecommendation(request);
             setDefaultResponseJsonResult(recommendationService.update(request), result);
         } catch (ServiceException | ControllerException e) {
@@ -313,7 +318,6 @@ public class MdPROG010D0005Controller extends CoreApiSupport {
         request.setTitle(StringUtils.trimToEmpty(request.getTitle()));
         request.setStatus(StringUtils.defaultIfBlank(request.getStatus(), "OPEN").toUpperCase());
         request.setAcceptedFlag(StringUtils.defaultIfBlank(request.getAcceptedFlag(), "N").toUpperCase());
-        request.setActionCreatedFlag(StringUtils.defaultIfBlank(request.getActionCreatedFlag(), "N").toUpperCase());
         request.setPriorityNo(request.getPriorityNo() == null ? 0 : request.getPriorityNo());
         request.setIsDeleted(request.getIsDeleted() == null ? 0 : request.getIsDeleted());
     }

@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 
 import org.apache.commons.lang3.StringUtils;
 import org.qifu.base.exception.ServiceException;
@@ -66,9 +67,7 @@ public class OkrCheckinLogicServiceImpl implements IOkrCheckinLogicService {
         normalize(entity);
         DefaultResult<MdOkrCheckin> result = this.mdOkrCheckinService.insert(entity);
         MdOkrCheckin saved = result.getValueEmptyThrowMessage();
-        MdOkrKeyResult kr = syncKeyResult(saved);
-        MdOkrObjective objective = rollupObjective(kr.getObjectiveOid());
-        saveObjectiveSnapshot(objective, saved);
+        recompute(saved);
         return result;
     }
 
@@ -84,9 +83,7 @@ public class OkrCheckinLogicServiceImpl implements IOkrCheckinLogicService {
         }
         MdOkrCheckin dbEntity = this.mdOkrCheckinService.selectByEntityPrimaryKey(entity).getValueEmptyThrowMessage();
         DefaultResult<Boolean> result = this.mdOkrCheckinService.delete(entity);
-        MdOkrKeyResult kr = reloadKeyResultByLatestCheckin(dbEntity.getKrOid());
-        MdOkrObjective objective = rollupObjective(kr.getObjectiveOid());
-        saveObjectiveSnapshot(objective, dbEntity);
+        recompute(dbEntity);
         return result;
     }
 
@@ -96,48 +93,57 @@ public class OkrCheckinLogicServiceImpl implements IOkrCheckinLogicService {
         }
     }
 
-    private MdOkrKeyResult syncKeyResult(MdOkrCheckin checkin) throws ServiceException {
+    private void recompute(MdOkrCheckin change) throws ServiceException {
         MdOkrKeyResult key = new MdOkrKeyResult();
-        key.setOid(checkin.getKrOid());
-        MdOkrKeyResult kr = this.mdOkrKeyResultService.selectByEntityPrimaryKey(key).getValueEmptyThrowMessage();
-        kr.setCurrentValue(checkin.getCurrentValue());
-        kr.setProgressValue(checkin.getProgressValue());
-        this.mdOkrKeyResultService.update(kr).getValueEmptyThrowMessage();
-        return kr;
-    }
-
-    private MdOkrKeyResult reloadKeyResultByLatestCheckin(String krOid) throws ServiceException {
-        MdOkrKeyResult key = new MdOkrKeyResult();
-        key.setOid(krOid);
-        MdOkrKeyResult kr = this.mdOkrKeyResultService.selectByEntityPrimaryKey(key).getValueEmptyThrowMessage();
-
-        Map<String, Object> params = new HashMap<>();
-        params.put("krOid", krOid);
-        List<MdOkrCheckin> checkins = this.mdOkrCheckinService.selectListByParams(params, "CHECKIN_DATE, CDATE", "DESC").getValue();
-        if (checkins != null && !checkins.isEmpty()) {
-            MdOkrCheckin latest = checkins.get(0);
-            kr.setCurrentValue(latest.getCurrentValue());
-            kr.setProgressValue(latest.getProgressValue());
-        } else {
-            kr.setCurrentValue(null);
-            kr.setProgressValue(BigDecimal.ZERO);
-        }
-        this.mdOkrKeyResultService.update(kr).getValueEmptyThrowMessage();
-        return kr;
-    }
-
-    private MdOkrObjective rollupObjective(String objectiveOid) throws ServiceException {
-        if (StringUtils.isBlank(objectiveOid)) {
-            return null;
-        }
+        key.setOid(change.getKrOid());
+        MdOkrKeyResult changed = mdOkrKeyResultService.selectByEntityPrimaryKey(key).getValueEmptyThrowMessage();
+        String objectiveOid = changed.getObjectiveOid();
         Map<String, Object> params = new HashMap<>();
         params.put("objectiveOid", objectiveOid);
-        params.put("status", "ACTIVE");
-        List<MdOkrKeyResult> krList = this.mdOkrKeyResultService.selectListByParams(params).getValue();
-        if (krList == null || krList.isEmpty()) {
-            return loadObjective(objectiveOid);
+        List<MdOkrCheckin> history = mdOkrCheckinService
+                .selectListByParams(new HashMap<>(params), "CHECKIN_DATE, CDATE, OID", "ASC").getValue();
+        MdOkrCheckin latest = null;
+        String from = toPeriodKey(change.getCheckinDate());
+        String until = null;
+        for (MdOkrCheckin entry : history) {
+            if (changed.getOid().equals(entry.getKrOid())) {
+                latest = entry;
+                String day = toPeriodKey(entry.getCheckinDate());
+                if (until == null && day.compareTo(from) > 0) until = day;
+            }
         }
+        changed.setCurrentValue(latest == null ? null : latest.getCurrentValue());
+        changed.setProgressValue(latest == null ? BigDecimal.ZERO : latest.getProgressValue());
+        mdOkrKeyResultService.update(changed).getValueEmptyThrowMessage();
 
+        params.put("status", "ACTIVE");
+        List<MdOkrKeyResult> active = mdOkrKeyResultService.selectListByParams(params).getValue();
+        if (active.isEmpty()) return;
+        MdOkrObjective objective = loadObjective(objectiveOid);
+        objective.setProgressValue(progress(active, null));
+        mdOkrObjectiveService.update(objective).getValueEmptyThrowMessage();
+
+        // Later snapshots depend on this KR only until its next check-in.
+        params.remove("status");
+        params.put("periodKeyFrom", from);
+        TreeSet<String> days = new TreeSet<>();
+        days.add(from);
+        for (MdOkrSnapshot snapshot : mdOkrSnapshotService.selectListByParams(params).getValue()) {
+            if (until == null || snapshot.getPeriodKey().compareTo(until) < 0) days.add(snapshot.getPeriodKey());
+        }
+        Map<String, MdOkrCheckin> byKr = new HashMap<>();
+        int cursor = 0;
+        MdOkrCheckin last = null;
+        for (String day : days) {
+            while (cursor < history.size() && toPeriodKey(history.get(cursor).getCheckinDate()).compareTo(day) <= 0) {
+                last = history.get(cursor++);
+                byKr.put(last.getKrOid(), last);
+            }
+            saveObjectiveSnapshot(objective, day, progress(active, byKr), last);
+        }
+    }
+
+    static BigDecimal progress(List<MdOkrKeyResult> krList, Map<String, MdOkrCheckin> byKr) {
         BigDecimal weightTotal = BigDecimal.ZERO;
         BigDecimal weightedProgress = BigDecimal.ZERO;
         BigDecimal simpleProgress = BigDecimal.ZERO;
@@ -145,6 +151,10 @@ public class OkrCheckinLogicServiceImpl implements IOkrCheckinLogicService {
 
         for (MdOkrKeyResult kr : krList) {
             BigDecimal progress = kr.getProgressValue();
+            if (byKr != null) {
+                MdOkrCheckin entry = byKr.get(kr.getOid());
+                progress = entry == null ? BigDecimal.ZERO : entry.getProgressValue();
+            }
             if (progress == null) {
                 continue;
             }
@@ -158,7 +168,7 @@ public class OkrCheckinLogicServiceImpl implements IOkrCheckinLogicService {
         }
 
         if (progressCount == 0) {
-            return loadObjective(objectiveOid);
+            return BigDecimal.ZERO;
         }
 
         BigDecimal objectiveProgress = weightTotal.compareTo(BigDecimal.ZERO) > 0
@@ -168,10 +178,7 @@ public class OkrCheckinLogicServiceImpl implements IOkrCheckinLogicService {
             objectiveProgress = ONE_HUNDRED;
         }
 
-        MdOkrObjective objective = loadObjective(objectiveOid);
-        objective.setProgressValue(objectiveProgress);
-        this.mdOkrObjectiveService.update(objective).getValueEmptyThrowMessage();
-        return loadObjective(objectiveOid);
+        return objectiveProgress;
     }
 
     private MdOkrObjective loadObjective(String objectiveOid) throws ServiceException {
@@ -180,23 +187,18 @@ public class OkrCheckinLogicServiceImpl implements IOkrCheckinLogicService {
         return this.mdOkrObjectiveService.selectByEntityPrimaryKey(objectiveKey).getValueEmptyThrowMessage();
     }
 
-    private void saveObjectiveSnapshot(MdOkrObjective objective, MdOkrCheckin checkin) throws ServiceException {
-        if (objective == null || checkin == null) {
-            return;
-        }
+    private void saveObjectiveSnapshot(MdOkrObjective objective, String periodKey, BigDecimal progress,
+            MdOkrCheckin checkin) throws ServiceException {
         MdOkrSnapshot snapshot = new MdOkrSnapshot();
         snapshot.setObjectiveOid(objective.getOid());
-        snapshot.setPeriodKey(toPeriodKey(checkin.getCheckinDate()));
-        snapshot.setProgressValue(objective.getProgressValue());
-        snapshot.setConfidenceScore(resolveConfidenceScore(objective, checkin));
-        snapshot.setScoreStatus(resolveScoreStatus(objective.getProgressValue()));
+        snapshot.setPeriodKey(periodKey);
+        snapshot.setProgressValue(progress);
+        snapshot.setConfidenceScore(checkin == null || checkin.getConfidenceScore() == null
+                ? objective.getConfidenceScore() : checkin.getConfidenceScore());
+        snapshot.setScoreStatus(resolveScoreStatus(progress));
         snapshot.setCalculationTrace(toCalculationTrace(objective, checkin));
         snapshot.setSnapshotAt(new Date());
         saveOrUpdateSnapshot(snapshot);
-    }
-
-    private BigDecimal resolveConfidenceScore(MdOkrObjective objective, MdOkrCheckin checkin) {
-        return checkin.getConfidenceScore() == null ? objective.getConfidenceScore() : checkin.getConfidenceScore();
     }
 
     private void saveOrUpdateSnapshot(MdOkrSnapshot snapshot) throws ServiceException {
@@ -239,8 +241,10 @@ public class OkrCheckinLogicServiceImpl implements IOkrCheckinLogicService {
         Map<String, Object> trace = new LinkedHashMap<>();
         trace.put("source", "OKR_CHECKIN");
         trace.put("objectiveOid", objective.getOid());
-        trace.put("checkinOid", checkin.getOid());
-        trace.put("krOid", checkin.getKrOid());
+        if (checkin != null) {
+            trace.put("checkinOid", checkin.getOid());
+            trace.put("krOid", checkin.getKrOid());
+        }
         return toJson(trace);
     }
 

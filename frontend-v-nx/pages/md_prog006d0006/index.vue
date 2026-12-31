@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatReportScore as numberText } from '@/utils/formatReportScore';
 import { computed, onMounted, ref } from 'vue';
 import { toast } from 'vue3-toastify';
 import 'vue3-toastify/dist/index.css';
@@ -103,13 +104,6 @@ const createKeyResultAction = async (keyResult: any) => {
     }
 };
 
-const numberText = (value: any) => {
-    if (value === null || value === undefined || value === '') {
-        return '-';
-    }
-    const numericValue = Number(value);
-    return Number.isNaN(numericValue) ? value : numericValue.toFixed(2);
-};
 
 const queryPayload = () => ({
     cycleOid: queryPageStore.queryParam.cycleOid,

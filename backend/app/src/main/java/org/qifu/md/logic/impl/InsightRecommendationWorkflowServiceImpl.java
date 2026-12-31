@@ -24,6 +24,7 @@ import org.qifu.md.entity.MdInsight;
 import org.qifu.md.entity.MdInsightEvidence;
 import org.qifu.md.entity.MdInsightRecommendation;
 import org.qifu.md.entity.MdLlmProviderConfig;
+import org.qifu.md.mapper.MdInsightRecommendationMapper;
 import org.qifu.md.entity.MdLlmRunLog;
 import org.qifu.md.logic.IInsightRecommendationWorkflowService;
 import org.qifu.md.service.IMdActionItemService;
@@ -58,6 +59,7 @@ public class InsightRecommendationWorkflowServiceImpl implements IInsightRecomme
     private final IMdLlmRunLogService<MdLlmRunLog, String> runLogService;
     private final IMdActionItemService<MdActionItem, String> actionItemService;
     private final IMdActionSourceLinkService<MdActionSourceLink, String> actionSourceLinkService;
+    private final MdInsightRecommendationMapper recommendationMapper;
     private final HttpClient httpClient;
     private final String encryptionKey;
 
@@ -69,7 +71,9 @@ public class InsightRecommendationWorkflowServiceImpl implements IInsightRecomme
             IMdLlmRunLogService<MdLlmRunLog, String> runLogService,
             IMdActionItemService<MdActionItem, String> actionItemService,
             IMdActionSourceLinkService<MdActionSourceLink, String> actionSourceLinkService,
+            MdInsightRecommendationMapper recommendationMapper,
             @Value("${mindscore.llm.encryption-key:}") String encryptionKey) {
+        this.recommendationMapper = recommendationMapper;
         this.insightService = insightService;
         this.evidenceService = evidenceService;
         this.recommendationService = recommendationService;
@@ -143,6 +147,7 @@ public class InsightRecommendationWorkflowServiceImpl implements IInsightRecomme
         item.setSortNo(recommendation.getPriorityNo() == null ? 0 : recommendation.getPriorityNo());
         MdActionItem saved = actionItemService.insert(item).getValueEmptyThrowMessage();
         createInsightSourceLink(saved.getOid(), insight.getOid());
+        recommendation.setActionItemOid(saved.getOid());
         recommendation.setActionCreatedFlag("Y");
         if (!"COMPLETED".equalsIgnoreCase(recommendation.getStatus())) {
             recommendation.setStatus("ACCEPTED");
@@ -193,21 +198,26 @@ public class InsightRecommendationWorkflowServiceImpl implements IInsightRecomme
         return recommendationService.insert(recommendation).getValueEmptyThrowMessage();
     }
 
-    private String extractGenerationText(MdLlmProviderConfig provider, String responseBody) throws ServiceException {
+    static String extractGenerationText(MdLlmProviderConfig provider, String responseBody) throws ServiceException {
         Map<String, Object> response = parseJson(responseBody, "LLM response");
+        if (response == null) throw new ServiceException("Invalid LLM response JSON");
         if (OPENAI.equals(normalizeType(provider.getProviderType()))) {
             Object choices = response.get("choices");
             if (choices instanceof List<?> list && !list.isEmpty() && list.get(0) instanceof Map<?, ?> choice) {
                 Object message = choice.get("message");
-                if (message instanceof Map<?, ?> msg && msg.get("content") != null) return String.valueOf(msg.get("content"));
+                if (message instanceof Map<?, ?> msg && msg.get("content") instanceof String text
+                        && StringUtils.isNotBlank(text)) {
+                    return text;
+                }
             }
         } else {
             Object candidates = response.get("candidates");
             if (candidates instanceof List<?> list && !list.isEmpty() && list.get(0) instanceof Map<?, ?> candidate) {
                 Object content = candidate.get("content");
                 if (content instanceof Map<?, ?> contentMap && contentMap.get("parts") instanceof List<?> parts
-                        && !parts.isEmpty() && parts.get(0) instanceof Map<?, ?> part && part.get("text") != null) {
-                    return String.valueOf(part.get("text"));
+                        && !parts.isEmpty() && parts.get(0) instanceof Map<?, ?> part && part.get("text") instanceof String text
+                        && StringUtils.isNotBlank(text)) {
+                    return text;
                 }
             }
         }
@@ -255,9 +265,7 @@ public class InsightRecommendationWorkflowServiceImpl implements IInsightRecomme
     }
 
     private MdInsightRecommendation loadRecommendation(String oid) throws ServiceException {
-        MdInsightRecommendation key = new MdInsightRecommendation();
-        key.setOid(oid);
-        MdInsightRecommendation recommendation = recommendationService.selectByEntityPrimaryKey(key).getValue();
+        MdInsightRecommendation recommendation = recommendationMapper.selectForAction(oid);
         if (recommendation == null) throw new ServiceException("Recommendation not found");
         return recommendation;
     }
@@ -337,7 +345,7 @@ public class InsightRecommendationWorkflowServiceImpl implements IInsightRecomme
         return Map.of("contentText", text);
     }
 
-    private Map<String, Object> parseJson(String json, String name) throws ServiceException {
+    private static Map<String, Object> parseJson(String json, String name) throws ServiceException {
         try {
             return LoadResources.getObjectMapper().readValue(json, new TypeReference<Map<String, Object>>() {});
         } catch (Exception ex) {
@@ -353,7 +361,7 @@ public class InsightRecommendationWorkflowServiceImpl implements IInsightRecomme
         }
     }
 
-    private String normalizeType(String value) throws ServiceException {
+    private static String normalizeType(String value) throws ServiceException {
         String type = StringUtils.defaultString(value).trim().toUpperCase(Locale.ROOT);
         if (!OPENAI.equals(type) && !GEMINI.equals(type)) throw new ServiceException("Provider type must be OPENAI or GEMINI");
         return type;

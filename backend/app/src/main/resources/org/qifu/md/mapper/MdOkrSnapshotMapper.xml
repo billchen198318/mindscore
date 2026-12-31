@@ -133,7 +133,7 @@
       <if test="objectiveOid != null">OBJECTIVE_OID = #{objectiveOid,jdbcType=CHAR},</if>
       <if test="periodKey != null">PERIOD_KEY = #{periodKey,jdbcType=VARCHAR},</if>
       <if test="progressValue != null">PROGRESS_VALUE = #{progressValue,jdbcType=DECIMAL},</if>
-      <if test="confidenceScore != null">CONFIDENCE_SCORE = #{confidenceScore,jdbcType=DECIMAL},</if>
+      CONFIDENCE_SCORE = #{confidenceScore,jdbcType=DECIMAL},
       <if test="scoreStatus != null">SCORE_STATUS = #{scoreStatus,jdbcType=VARCHAR},</if>
       <if test="calculationTrace != null">CALCULATION_TRACE = #{calculationTrace,jdbcType=LONGVARCHAR},</if>
       <if test="snapshotAt != null">SNAPSHOT_AT = #{snapshotAt,jdbcType=TIMESTAMP},</if>

@@ -54,6 +54,7 @@ import org.qifu.md.service.IMdStrategyObjectiveService;
 import org.qifu.md.service.IMdStrategySnapshotService;
 import org.qifu.md.service.IMdStrategyThemeService;
 import org.qifu.md.service.IMdStrategyWorkspaceService;
+import org.qifu.md.util.PeriodKeyUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -115,7 +116,16 @@ public class ManagementDashboardLogicServiceImpl implements IManagementDashboard
         ManagementDashboardResult dashboard = new ManagementDashboardResult();
 
         List<ManagementDashboardAlert> alerts = new ArrayList<>();
-        ActionReportResult actionReport = this.actionReportLogicService.report(new ActionReportQuery()).getValue();
+        normalizeOwner(q);
+        ActionReportQuery actionQuery = new ActionReportQuery();
+        if (StringUtils.isNotBlank(q.getOrgOid())) {
+            actionQuery.setOwnerType("ORG");
+            actionQuery.setOrgOid(q.getOrgOid());
+        } else if (StringUtils.isNotBlank(q.getAccount())) {
+            actionQuery.setOwnerType("ACCOUNT");
+            actionQuery.setAccount(q.getAccount());
+        }
+        ActionReportResult actionReport = this.actionReportLogicService.report(actionQuery).getValue();
         dashboard.setKpi(buildKpiSummary(q, alerts));
         dashboard.setOkr(buildOkrSummary(q, alerts));
         dashboard.setStrategy(buildStrategySummary(q, alerts));
@@ -173,9 +183,12 @@ public class ManagementDashboardLogicServiceImpl implements IManagementDashboard
 
         BigDecimal total = BigDecimal.ZERO;
         int count = 0;
+        boolean periodSelected = StringUtils.isNotBlank(query.getPeriodKey())
+                || StringUtils.isNotBlank(query.getPeriodKeyFrom()) || StringUtils.isNotBlank(query.getPeriodKeyTo());
         for (MdOkrObjective objective : objectives) {
             MdOkrSnapshot snapshot = latestSnapshotMap.get(objective.getOid());
-            BigDecimal progress = snapshot == null ? objective.getProgressValue() : snapshot.getProgressValue();
+            BigDecimal progress = snapshot != null ? snapshot.getProgressValue()
+                    : (periodSelected ? null : objective.getProgressValue());
             String status = snapshot == null ? null : snapshot.getScoreStatus();
             if (progress != null) {
                 total = total.add(progress);
@@ -198,16 +211,19 @@ public class ManagementDashboardLogicServiceImpl implements IManagementDashboard
         List<MdStrategyWorkspace> workspaces = loadStrategyWorkspaces(query);
         Set<String> workspaceOids = workspaces.stream().map(MdStrategyWorkspace::getOid).filter(StringUtils::isNotBlank).collect(Collectors.toSet());
         List<MdStrategyTheme> themes = this.mdStrategyThemeService.selectList("WORKSPACE_OID, SORT_NO", "ASC").getValue();
-        Set<String> themeOids = safeList(themes).stream()
-                .filter(item -> workspaceOids.contains(item.getWorkspaceOid()))
-                .map(MdStrategyTheme::getOid)
-                .collect(Collectors.toSet());
         List<MdStrategyObjective> objectives = this.mdStrategyObjectiveService.selectList("THEME_OID, SORT_NO", "ASC").getValue();
         List<MdStrategySnapshot> snapshots = filterStrategySnapshots(this.mdStrategySnapshotService.selectList("WORKSPACE_OID, PERIOD_TYPE, PERIOD_KEY", "ASC").getValue(), query, workspaceOids);
         Map<String, MdStrategySnapshot> latestSnapshotMap = latestStrategySnapshotMap(snapshots);
 
         ManagementDashboardDomainSummary summary = new ManagementDashboardDomainSummary();
-        summary.setTotalCount(workspaces.size());
+        if (strategyScope(query) != null) {
+            workspaceOids.retainAll(latestSnapshotMap.keySet());
+        }
+        Set<String> themeOids = safeList(themes).stream()
+                .filter(item -> workspaceOids.contains(item.getWorkspaceOid()))
+                .map(MdStrategyTheme::getOid)
+                .collect(Collectors.toSet());
+        summary.setTotalCount(workspaceOids.size());
         summary.setSecondaryCount((int) safeList(themes).stream().filter(item -> workspaceOids.contains(item.getWorkspaceOid())).count());
         summary.setTertiaryCount((int) safeList(objectives).stream().filter(item -> themeOids.contains(item.getThemeOid())).count());
 
@@ -256,6 +272,7 @@ public class ManagementDashboardLogicServiceImpl implements IManagementDashboard
     }
 
     private List<ManagementDashboardOrgSummary> buildOrganizationSummaries(ManagementDashboardQuery query) throws ServiceException {
+        if (StringUtils.isNotBlank(query.getAccount())) return List.of();
         List<MdOrgUnit> orgs = loadOrgUnits(query);
         Map<String, ManagementDashboardOrgSummary> summaryMap = new HashMap<>();
         for (MdOrgUnit org : orgs) {
@@ -314,6 +331,7 @@ public class ManagementDashboardLogicServiceImpl implements IManagementDashboard
         List<ManagementDashboardStrategyScorecardRow> rows = new ArrayList<>();
         for (MdStrategyWorkspace workspace : workspaces) {
             MdStrategySnapshot snapshot = latestSnapshotMap.get(workspace.getOid());
+            if (snapshot == null && strategyScope(query) != null) continue;
             ManagementDashboardStrategyScorecardRow row = new ManagementDashboardStrategyScorecardRow();
             row.setWorkspaceOid(workspace.getOid());
             row.setWorkspaceCode(workspace.getWorkspaceCode());
@@ -367,6 +385,30 @@ public class ManagementDashboardLogicServiceImpl implements IManagementDashboard
         return rows;
     }
 
+    private void normalizeOwner(ManagementDashboardQuery query) throws ServiceException {
+        String type = trim(query.getDataForType());
+        String org = trim(query.getOrgOid());
+        String account = trim(query.getAccount());
+        if (StringUtils.isBlank(type)) {
+            if (StringUtils.isNotBlank(org) && StringUtils.isNotBlank(account)) {
+                throw new ServiceException("Select either organization or account.");
+            }
+            if (StringUtils.isNotBlank(org)) type = "ORG";
+            if (StringUtils.isNotBlank(account)) type = "ACCOUNT";
+        }
+        query.setDataForType(type);
+        query.setOrgOid("ORG".equals(type) ? org : null);
+        query.setAccount("ACCOUNT".equals(type) ? account : null);
+    }
+
+    private String strategyScope(ManagementDashboardQuery query) {
+        if (StringUtils.isNotBlank(query.getOrgOid()) || StringUtils.isNotBlank(query.getAccount())
+                || "GLOBAL".equals(query.getDataForType())) {
+            return MdStrategySnapshot.scopeFor(query.getDataForType(), query.getOrgOid(), query.getAccount());
+        }
+        return null;
+    }
+
     private KpiReportQueryRequest toKpiRequest(ManagementDashboardQuery query) {
         KpiReportQueryRequest request = new KpiReportQueryRequest();
         request.setPeriodType(trim(query.getPeriodType()));
@@ -410,6 +452,8 @@ public class ManagementDashboardLogicServiceImpl implements IManagementDashboard
     private List<MdOkrObjective> loadOkrObjectives(ManagementDashboardQuery query) throws ServiceException {
         Map<String, Object> params = new HashMap<>();
         putIfNotBlank(params, "cycleOid", query.getCycleOid());
+        putIfNotBlank(params, "orgOid", query.getOrgOid());
+        putIfNotBlank(params, "account", query.getAccount());
         return params.isEmpty()
                 ? this.mdOkrObjectiveService.selectList("OBJECTIVE_CODE", "ASC").getValue()
                 : this.mdOkrObjectiveService.selectListByParams(params, "OBJECTIVE_CODE", "ASC").getValue();
@@ -431,26 +475,28 @@ public class ManagementDashboardLogicServiceImpl implements IManagementDashboard
                 : this.mdOrgUnitService.selectListByParams(params, "ORG_CODE", "ASC").getValue();
     }
 
-    private List<MdOkrSnapshot> filterOkrSnapshots(List<MdOkrSnapshot> snapshots, ManagementDashboardQuery query, Set<String> objectiveOids) {
+    private List<MdOkrSnapshot> filterOkrSnapshots(List<MdOkrSnapshot> snapshots, ManagementDashboardQuery query, Set<String> objectiveOids) throws ServiceException {
+        String from = StringUtils.defaultIfBlank(query.getPeriodKey(), query.getPeriodKeyFrom());
+        String to = StringUtils.defaultIfBlank(query.getPeriodKey(), query.getPeriodKeyTo());
+        if (StringUtils.isNotBlank(query.getPeriodType())) {
+            if (StringUtils.isNotBlank(from)) from = PeriodKeyUtils.parseStart(query.getPeriodType(), from).toString();
+            if (StringUtils.isNotBlank(to)) to = PeriodKeyUtils.end(query.getPeriodType(), to).toString();
+        }
         List<MdOkrSnapshot> result = new ArrayList<>();
         for (MdOkrSnapshot snapshot : safeList(snapshots)) {
-            if (!objectiveOids.contains(snapshot.getObjectiveOid())) {
-                continue;
+            if (objectiveOids.contains(snapshot.getObjectiveOid()) && matchesPeriodKey(snapshot.getPeriodKey(), from, to)) {
+                result.add(snapshot);
             }
-            if (!matchesPeriodKey(snapshot.getPeriodKey(), query.getPeriodKeyFrom(), query.getPeriodKeyTo())) {
-                continue;
-            }
-            if (StringUtils.isNotBlank(query.getPeriodKey()) && !query.getPeriodKey().equals(snapshot.getPeriodKey())) {
-                continue;
-            }
-            result.add(snapshot);
         }
         return result;
     }
 
     private List<MdStrategySnapshot> filterStrategySnapshots(List<MdStrategySnapshot> snapshots, ManagementDashboardQuery query, Set<String> workspaceOids) {
         List<MdStrategySnapshot> result = new ArrayList<>();
+        String scope = strategyScope(query);
         for (MdStrategySnapshot snapshot : safeList(snapshots)) {
+            if (!snapshot.hasScoredSources()) continue;
+            if (scope != null && !scope.equals(snapshot.getScopeKey())) continue;
             if (!workspaceOids.contains(snapshot.getWorkspaceOid())) {
                 continue;
             }

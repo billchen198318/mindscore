@@ -1,5 +1,6 @@
 package org.qifu.md.model;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -11,6 +12,13 @@ public class OkrSnapshotKeyResultDetail implements java.io.Serializable {
 
     private MdOkrKeyResult keyResult;
     private List<MdOkrCheckin> checkinList = new ArrayList<>();
+
+    /** The controller supplies check-ins newest first, limited to the requested day. */
+    public void applyCheckinAtCutoff() {
+        MdOkrCheckin last = checkinList.isEmpty() ? null : checkinList.get(0);
+        keyResult.setCurrentValue(last == null ? null : last.getCurrentValue());
+        keyResult.setProgressValue(last == null ? BigDecimal.ZERO : last.getProgressValue());
+    }
 
     public MdOkrKeyResult getKeyResult() {
         return keyResult;

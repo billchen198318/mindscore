@@ -157,4 +157,15 @@
     where OID = #{oid,jdbcType=CHAR}
   </delete>  
   
+  <update id="invalidateScores">
+    UPDATE <include refid="org.qifu.core.mapper.DB1Config.schema"/>md_kpi_score_snapshot s
+    LEFT JOIN <include refid="org.qifu.core.mapper.DB1Config.schema"/>md_performance_signal p
+      ON p.SNAPSHOT_OID = s.OID AND p.SOURCE_TYPE = 'KPI' AND p.SIGNAL_STATUS = 'OPEN'
+    SET s.IS_VALID = 'N', p.SIGNAL_STATUS = 'RESOLVED', p.RESOLVED_AT = CURRENT_TIMESTAMP
+    WHERE s.IS_VALID = 'Y' AND s.KPI_OID = #{kpiOid}
+      AND s.PERIOD_TYPE = #{periodType} AND s.PERIOD_KEY = #{periodKey}
+      AND s.DATA_FOR_TYPE = #{dataForType}
+      AND s.ACCOUNT &lt;=&gt; #{account,jdbcType=VARCHAR}
+      AND s.ORG_OID &lt;=&gt; #{orgOid,jdbcType=CHAR}
+  </update>
 </mapper>

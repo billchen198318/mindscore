@@ -23,6 +23,10 @@
   </select>  
   
   <sql id="baseConditions">
+    <if test="objectiveOid != null and objectiveOid != ''.toString()">
+        AND KR_OID IN (SELECT OID FROM <include refid="org.qifu.core.mapper.DB1Config.schema"/>md_okr_key_result
+                       WHERE OBJECTIVE_OID = #{objectiveOid})
+    </if>
     <if test="oid != null and oid != ''.toString() ">
         AND OID = #{oid,jdbcType=CHAR}
     </if>
@@ -48,12 +52,12 @@
   </select>    
   
   <select id="findPage" parameterType="java.util.HashMap" resultMap="BaseResultMap">
-    <include refid="org.qifu.core.mapper.DB1Config.sql1"/>
     select *
     from <include refid="org.qifu.core.mapper.DB1Config.schema"/>md_okr_checkin
     WHERE 1=1
     <include refid="baseConditions" />
-    <include refid="org.qifu.core.mapper.DB1Config.sql2"/>
+    ORDER BY CHECKIN_DATE DESC, CDATE DESC, OID DESC
+    LIMIT #{offsetRow}, #{showRow}
   </select>  
   
   <select id="count" parameterType="java.util.HashMap" resultType="java.lang.Long">

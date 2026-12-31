@@ -218,10 +218,7 @@ const normalizedQuery = () => {
         orgOid : queryPageStore.queryParam.dataForType === 'ORG' ? queryPageStore.queryParam.orgOid : ''
     };
 };
-const chartPayload = () => ({
-    ...normalizedQuery(),
-    limit : 24
-});
+let queryVersion = 0;
 
 const rowView = (item: any) => ({
     ...item,
@@ -305,9 +302,7 @@ const clearGridConfig = () => {
 };
 const tbRefresh = () => btnQuery();
 const tbQueryFieldShow = () => qFieldShow.value = !qFieldShow.value;
-const btnClear = () => {
-    closeTrace();
-    queryPageStore.clearData();
+const clearResults = () => {
     dsList.value = [];
     summary.value = { kpiCount : 0, avgScore : 0, goodCount : 0, warningCount : 0, badCount : 0, unknownCount : 0 };
     trendOption.xAxis.data = [];
@@ -316,6 +311,14 @@ const btnClear = () => {
     targetActualOption.series[0].data = [];
     targetActualOption.series[1].data = [];
     gaugeOption.series[0].data[0].value = 0;
+};
+
+const btnClear = () => {
+    queryVersion++;
+    hideLoading();
+    closeTrace();
+    queryPageStore.clearData();
+    clearResults();
     clearGridConfig();
 };
 
@@ -344,48 +347,58 @@ const btnQuery = async () => {
             return;
         }
     }
+    const version = ++queryVersion;
+    const field = normalizedQuery();
     showLoading();
-    dsList.value = [];
+    clearResults();
     try {
         const axiosInstance = getAxiosInstance();
         const response = await axiosInstance.post(import.meta.env.VITE_API_URL + PageConstants.eventNamespace + '/reportQuery', {
-            field: normalizedQuery(),
+            field,
             pageOf: {
                 select : queryPageStore.gridConfig.page,
                 showRow : queryPageStore.gridConfig.row
             }
         });
-        if (response.data) {
-            if (import.meta.env.VITE_SUCCESS_FLAG != response.data.success) {
-                clearGridConfig();
-                toast.warning(escapeQifuHtmlMsg(response.data.message));
-            } else {
-                dsList.value = (response.data.value || []).map(rowView);
-                setConfigTotal(queryPageStore.gridConfig, response.data.pageOf.countSize);
-                updateGauge();
-            }
+        if (version !== queryVersion) return;
+        if (response.data?.success !== import.meta.env.VITE_SUCCESS_FLAG) {
+            clearGridConfig();
+            toast.warning(escapeQifuHtmlMsg(response.data?.message || 'Report query failed'));
+            return;
         }
-        await Promise.all([loadSummary(), loadTrend(), loadTargetActual()]);
+        dsList.value = (response.data.value || []).map(rowView);
+        setConfigTotal(queryPageStore.gridConfig, response.data.pageOf.countSize);
+        updateGauge();
+
+        const payload = { ...field, limit: 24 };
+        const baseUrl = import.meta.env.VITE_API_URL + PageConstants.eventNamespace;
+        const [summaryResponse, trendResponse, targetResponse] = await Promise.all([
+            axiosInstance.post(baseUrl + '/summary', payload),
+            axiosInstance.post(baseUrl + '/trend', payload),
+            axiosInstance.post(baseUrl + '/targetActual', payload)
+        ]);
+        if (version !== queryVersion) return;
+        applySummary(summaryResponse);
+        applyTrend(trendResponse);
+        applyTargetActual(targetResponse);
     } catch (e: any) {
+        if (version !== queryVersion) return;
+        clearResults();
         clearGridConfig();
         alert(e);
     } finally {
-        hideLoading();
+        if (version === queryVersion) hideLoading();
     }
 };
 
-const loadSummary = async () => {
-    const axiosInstance = getAxiosInstance();
-    const response = await axiosInstance.post(import.meta.env.VITE_API_URL + PageConstants.eventNamespace + '/summary', chartPayload());
+const applySummary = (response: any) => {
         if (response.data && import.meta.env.VITE_SUCCESS_FLAG == response.data.success) {
             summary.value = response.data.value || summary.value;
         } else if (response.data && response.data.message) {
             toast.warning(escapeQifuHtmlMsg(response.data.message));
         }
 };
-const loadTrend = async () => {
-    const axiosInstance = getAxiosInstance();
-    const response = await axiosInstance.post(import.meta.env.VITE_API_URL + PageConstants.eventNamespace + '/trend', chartPayload());
+const applyTrend = (response: any) => {
     if (response.data && import.meta.env.VITE_SUCCESS_FLAG == response.data.success) {
         const rows = response.data.value || [];
         trendOption.xAxis.data = rows.map((item: any) => item.periodKey);
@@ -394,9 +407,7 @@ const loadTrend = async () => {
         toast.warning(escapeQifuHtmlMsg(response.data.message));
     }
 };
-const loadTargetActual = async () => {
-    const axiosInstance = getAxiosInstance();
-    const response = await axiosInstance.post(import.meta.env.VITE_API_URL + PageConstants.eventNamespace + '/targetActual', chartPayload());
+const applyTargetActual = (response: any) => {
     if (response.data && import.meta.env.VITE_SUCCESS_FLAG == response.data.success) {
         const rows = response.data.value || [];
         targetActualOption.xAxis.data = rows.map((item: any) => item.periodKey);

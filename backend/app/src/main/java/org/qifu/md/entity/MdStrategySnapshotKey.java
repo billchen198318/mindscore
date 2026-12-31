@@ -10,6 +10,11 @@ public class MdStrategySnapshotKey implements java.io.Serializable {
 	private String workspaceOid;
 	private String periodType;
 	private String periodKey;
+	private String scopeKey;
+
+	@EntityUK(name = "scopeKey")
+	public String getScopeKey() { return scopeKey; }
+	public void setScopeKey(String scopeKey) { this.scopeKey = scopeKey; }
 	
 	@EntityPK(name = "oid", autoUUID = true)
 	public String getOid() {

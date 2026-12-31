@@ -46,6 +46,7 @@ const btnClear = () => {
     queryPageStore.clearData();
     dsList.value = [];
     clearGridConfig();
+    btnQuery();
 };
 
 const changeQueryGridRow = (row: number) => {
@@ -104,6 +105,11 @@ const rowView = (item: any) => ({
     startDateDisplay : item.startDate ? String(item.startDate).slice(0, 10) : '',
     endDateDisplay : item.endDate ? String(item.endDate).slice(0, 10) : ''
 });
+
+const searchFromFirstPage = () => {
+    setConfigPage(queryPageStore.gridConfig, 1);
+    btnQuery();
+};
 
 const btnQuery = async () => {
     showLoading();
@@ -220,7 +226,7 @@ onMounted(() => {
         </div>
       </div>
       <div class="col-md-2 d-flex align-items-end gap-2">
-        <button type="button" class="btn btn-primary flex-fill" @click="btnQuery"><i class="bi bi-search"></i> Query</button>
+        <button type="button" class="btn btn-primary flex-fill" @click="searchFromFirstPage"><i class="bi bi-search"></i> Query</button>
         <button type="button" class="btn btn-outline-secondary" @click="btnClear"><i class="bi bi-eraser"></i> Clear</button>
       </div>
     </div>

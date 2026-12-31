@@ -21,6 +21,16 @@ public class MdStrategySnapshot extends MdStrategySnapshotKey {
 	private String uuserid;
 	private Date udate;
 	
+	public static String scopeFor(String type, String orgOid, String account) {
+		if ("ORG".equals(type)) return "ORG:" + orgOid.trim();
+		if ("ACCOUNT".equals(type)) return "ACCOUNT:" + account.trim();
+		return "GLOBAL";
+	}
+
+	public boolean hasScoredSources() {
+		return (kpiCount != null && kpiCount > 0) || (okrCount != null && okrCount > 0);
+	}
+
 	public BigDecimal getScoreValue() {
 		return scoreValue;
 	}

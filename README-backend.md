@@ -52,6 +52,12 @@ qífū-4 後端基於 **Spring Boot 4.0.6** 構建，採用多模組 (Multi-modu
 *   **MyBatis 配置**: `MyBatisConfig.java` 自動掃描 `org.qifu.core.mapper`。
 *   **CORS 配置**: 在 `WebConfig.java` 中定義，允許跨域請求並暴露 `X-CSRF-TOKEN`。
 
+### 郵件流水號升級
+
+全新安裝請匯入 [mdscore.sql](backend/doc/mdscore.sql)，其中已包含 `tb_sys_mail_sequence`。
+
+已套用前四份業務升級腳本的既有環境，請先備份並暫停所有寄信及建立郵件的服務，執行 [upgrade_mail_sequence.sql](backend/doc/upgrade_mail_sequence.sql)，待所有後端實例更新後再恢復服務。腳本依日期讀取既有 17 位數郵件編號的最大流水號，重跑時保留較高的已分配值。若尚未產生過郵件，流水號表可以是空的。取號交易獨立提交，後續寄信失敗可能留下跳號。
+
 ## 5. API 開發範例
 
 控制器位於 `org.qifu.core.api`。開發新功能時請遵循以下命名規範：

@@ -1,96 +1,56 @@
 # MindScore
 
-MindScore 是一套整合 KPI、OKR、Strategy / BSC、Action / PDCA 與管理儀表板的績效管理與營運洞察系統。
+MindScore 是一套績效管理系統。團隊可以用 **KPI** 量測營運成果，用 **OKR** 追蹤季度目標，再透過 **平衡計分卡（BSC）** 檢視策略成效。發現落後項目後，可以建立改善行動，追蹤負責人、期限與 **PDCA** 進度。
 
-系統以可信任的結構化資料與確定性計算為核心，先建立組織、指標、目標、策略與行動的管理流程，再逐步延伸到 Insight / LLM 輔助分析與建議。
+[管理儀表板](#管理儀表板) · [KPI](#kpi-月報) · [OKR](#okr-季報) · [BSC](#bsc-平衡計分卡) · [洞察](#風險洞察與建議) · [PDCA](#pdca-行動追蹤) · [後端設定](README-backend.md) · [前端設定](README-frontend.md)
 
-<img src="https://raw.githubusercontent.com/billchen198318/mindscore/main/backend/doc/0003.png">
-<br>
+![管理儀表板的四項摘要與 KPI、OKR、行動警示清單](backend/doc/mindscore-dash.png)
 
-## 系統定位
+**新客戶持續增加，為什麼顧客體驗只有 59.2 分？** 以下用一家訂閱服務公司的年度營運回顧，示範如何從管理儀表板找到客服瓶頸，並追蹤改善進度。
 
-MindScore 用來協助組織回答幾個關鍵問題：
+> 六張截圖均擷取自 MindScore 實際操作畫面，使用虛構展示資料，可點圖放大。展示庫包含 4 個部門、8 項 KPI 的 96 筆月量測、8 個 OKR 目標、16 項關鍵成果、48 筆進度更新及 16 項行動。這些資料未納入預設安裝。
 
-- 目前 KPI 表現如何？
-- OKR 目標與 Key Result 是否如期推進？
-- 策略 / BSC 是否與 KPI、OKR 對齊？
-- 異常或落後項目是否已轉成 Action / PDCA 持續追蹤？
-- 管理者是否能在同一個儀表板看到跨領域風險與待處理事項？
+## 管理儀表板
 
-## 主要功能
+12 月的 KPI 平均為 **80.13 分**，第四季 OKR 平均進度為 **74.13%**。管理者可以先看儀表板中的 9 筆警示，再切換到組織、計分卡、逾期行動或風險目標視圖。這次值得一起追蹤的是「首次回覆達標率」與「縮短客戶等待時間」。
 
-### 基本資料
+## KPI 月報
 
-- 組織單位管理
-- 組織成員管理
-- 提供 KPI、OKR、Action、Dashboard 使用的組織與人員資料
+**新增付費企業創年度新高，達成率卻下降了。** 11 月新增 175 家，達到目標 180 家的 97.22%。12 月新增 188 家，目標也提高到 200 家，達成率降為 94%。對照上方分數趨勢和下方目標、實績長條圖，就能看出差異。
 
-### 計算規則
+![新增付費企業的 12 筆月分數、趨勢與目標實績比較](backend/doc/mindscore-kpi.png)
 
-- Formula 公式管理
-- Aggregation Method 彙總方式管理
-- Formula Recommend Rule 公式推薦規則管理
-- 支援 KPI 分數計算與評分規則設定
+每項 KPI 可指定負責組織或成員，設定公式、彙總方式與評分規則。輸入量測資料後，可從分數快照回查計算來源。範例中儀表顯示的是 1 月的 54 分，全年月平均為 78.51 分。
 
-### KPI 管理
+## OKR 季報
 
-- KPI 主檔管理
-- KPI Owner 綁定，可指定組織或人員
-- KPI 公式與彙總方式設定
-- KPI Measure Data 資料輸入
-- KPI Score Snapshot 查詢
-- KPI Report / Dashboard，提供分數、趨勢、目標與實績、計算來源與追蹤資訊
+第四季「擴大企業客戶規模」的兩項關鍵成果分別達到 96% 和 88%，等權計算後進度為 **92%**。相較之下，「縮短客戶等待時間」只有 **36%**。選取左側目標，即可在右側檢視推動計畫、關鍵成果、歷次 Check-in 與信心分數。
 
-### OKR 管理
+![第四季八個目標的進度與狀態，右側展開企業客戶成長目標的兩項關鍵成果](backend/doc/mindscore-okr.png)
 
-- OKR Cycle 管理
-- Objective 管理
-- Key Result 管理
-- Check-in / Progress 更新
-- OKR Snapshot 查詢
-- OKR Report，檢視 Objective、Key Result、Initiative、進度、信心分數與狀態
+## BSC 平衡計分卡
 
-### Strategy / BSC
+這份計分卡把 8 個策略目標分成四個等權構面。每個目標各連結一項 KPI 與一個 OKR，並保留評分快照。下圖節錄財務成長與顧客體驗兩個構面。
 
-- Strategy Workspace 管理
-- Strategy Theme 管理
-- Strategy Objective 管理
-- Strategy Objective 與 KPI / OKR 的連結
-- Strategy Snapshot Report，保存策略報表與評分紀錄
+![策略快照節錄，對照財務成長 89.80 分與顧客體驗 59.20 分的目標明細](backend/doc/mindscore-bsc.png)
 
-### Action / PDCA
+**顧客體驗的 59.2 分怎麼來？** 「強化長期客戶關係」得 71 分。「縮短客戶等待時間」則由首次回覆達標率的 KPI 分數和客服 OKR 進度加權計算，得到 **55 × 60% + 36 × 40% = 47.4 分**。兩個目標各占一半，平均就是 59.2 分。
 
-- Action Plan 管理
-- Action Item 管理
-- 負責人與來源連結管理
-- PDCA 階段、進度、開始日、到期日、完成日與狀態追蹤
-- Action / PDCA Report，檢視逾期項目、階段分布、完成狀況、負責人負載與來源覆蓋情況
+四個構面各占 25%，總分為 (89.80 + 59.20 + 87.90 + 74.00) ÷ 4 = 77.725，四捨五入後為 **77.73 分**。
 
-### 管理儀表板
+## 風險洞察與建議
 
-`MD_PROG009D0001` 是整合式管理儀表板，集中呈現 KPI、OKR、Strategy 與 Action / PDCA 的管理資訊。
+系統依解讀規則產生洞察。這次共有 6 筆，其中「首次回覆達標率」被列為高風險。管理者可檢視佐證資料與改善建議，再從洞察或建議建立行動。
 
-目前包含以下視圖：
+![規則產生的六筆 KPI 與 OKR 洞察，包含來源、嚴重程度及處理狀態](backend/doc/mindscore-insight.png)
 
-- Overview / Personal Dashboard
-- Organization Dashboard
-- Scorecard / Strategy Report
-- Delayed Action View
-- At-risk Objective View
+這裡的洞察由規則產生。若需要文字分析與建議，可另行設定 OpenAI 或 Gemini，並透過 LLM Run Log 查閱執行紀錄。KPI 與策略評分由系統依設定的公式和權重計算。
 
-儀表板可協助管理者快速掌握跨領域風險，例如 KPI 警示、OKR 風險目標、策略分數偏低、逾期 Action 等。
+## PDCA 行動追蹤
 
-### Insight / LLM
+4 個改善計畫共有 **16 項行動，7 項完成、3 項逾期**。其中「增設尖峰時段客服人力」進度只有 45%，已超過期限。從同一列就能查到負責人、執行階段和來源指標，方便下次會議追蹤客服改善成效。
 
-Insight / LLM 是 MindScore 的解釋與建議層，用於：
-
-- Performance Signal 產生
-- Interpretation Rule 解讀規則
-- Insight 清單與明細
-- Recommendation 建議
-- 從 Insight 建立 Action
-- LLM Provider 設定，支援 OpenAI 與 Gemini
-- LLM Run Log 稽核紀錄
+![行動報表顯示 PDCA 各階段數量、進度、到期日、逾期標記、負責人與來源](backend/doc/mindscore-action.png)
 
 ## 程式模組
 

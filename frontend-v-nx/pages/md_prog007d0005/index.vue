@@ -145,6 +145,7 @@ const initQueryGridConfig = () => {
             { label: 'Workspace', field: 'workspaceName' },
             { label: 'Period Type', field: 'periodType' },
             { label: 'Period Key', field: 'periodKey' },
+            { label: 'Scope', field: 'scopeKey' },
             { label: 'Score', field: 'scoreValue' },
             { label: 'KPI Count', field: 'kpiCount' },
             { label: 'OKR Count', field: 'okrCount' },

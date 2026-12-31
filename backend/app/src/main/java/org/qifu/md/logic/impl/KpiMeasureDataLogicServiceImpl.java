@@ -28,6 +28,7 @@ import org.qifu.base.model.ServiceMethodAuthority;
 import org.qifu.base.model.ServiceMethodType;
 import org.qifu.base.model.YesNoKeyProvide;
 import org.qifu.md.entity.MdKpiMeasureData;
+import org.qifu.md.entity.MdFormula;
 import org.qifu.md.entity.MdKpi;
 import org.qifu.md.entity.MdOrgMember;
 import org.qifu.md.entity.MdOrgUnit;
@@ -36,10 +37,14 @@ import org.qifu.md.model.KpiMeasureDataImportPreview;
 import org.qifu.md.model.KpiMeasureDataImportRequest;
 import org.qifu.md.model.KpiMeasureDataImportResult;
 import org.qifu.md.model.KpiMeasureDataImportRow;
+import org.qifu.md.mapper.MdKpiMeasureDataMapper;
+import org.qifu.md.service.IMdFormulaService;
 import org.qifu.md.service.IMdKpiService;
 import org.qifu.md.service.IMdKpiMeasureDataService;
 import org.qifu.md.service.IMdOrgMemberService;
 import org.qifu.md.service.IMdOrgUnitService;
+import org.qifu.md.util.FormulaUtils;
+import org.qifu.md.util.KpiScoreCalculationUtils;
 import org.qifu.md.util.PeriodKeyUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -71,15 +76,21 @@ public class KpiMeasureDataLogicServiceImpl implements IKpiMeasureDataLogicServi
             "account", "target_value", "actual_value", "note");
 
     private final IMdKpiMeasureDataService<MdKpiMeasureData, String> mdKpiMeasureDataService;
+    private final MdKpiMeasureDataMapper measureMapper;
+    private final IMdFormulaService<MdFormula, String> formulaService;
     private final IMdKpiService<MdKpi, String> mdKpiService;
     private final IMdOrgUnitService<MdOrgUnit, String> mdOrgUnitService;
     private final IMdOrgMemberService<MdOrgMember, String> mdOrgMemberService;
 
     public KpiMeasureDataLogicServiceImpl(IMdKpiMeasureDataService<MdKpiMeasureData, String> mdKpiMeasureDataService,
+            MdKpiMeasureDataMapper measureMapper,
+            IMdFormulaService<MdFormula, String> formulaService,
             IMdKpiService<MdKpi, String> mdKpiService,
             IMdOrgUnitService<MdOrgUnit, String> mdOrgUnitService,
             IMdOrgMemberService<MdOrgMember, String> mdOrgMemberService) {
         this.mdKpiMeasureDataService = mdKpiMeasureDataService;
+        this.measureMapper = measureMapper;
+        this.formulaService = formulaService;
         this.mdKpiService = mdKpiService;
         this.mdOrgUnitService = mdOrgUnitService;
         this.mdOrgMemberService = mdOrgMemberService;
@@ -102,19 +113,19 @@ public class KpiMeasureDataLogicServiceImpl implements IKpiMeasureDataLogicServi
             rollbackFor = {RuntimeException.class, IOException.class, Exception.class})
     @Override
     public DefaultResult<MdKpiMeasureData> saveOrUpdate(MdKpiMeasureData entity) throws ServiceException {
-        MdKpiMeasureData normalized = normalizeForSave(entity);
-        DefaultResult<MdKpiMeasureData> loadResult = loadByKey(normalized);
-        MdKpiMeasureData existing = loadResult.getValue();
-        if (existing == null) {
-            return this.mdKpiMeasureDataService.insert(normalized);
-        }
-        if (LOCKED_YES.equals(existing.getLocked())) {
-            if (!LOCKED_NO.equals(normalized.getLocked())) {
+        MdKpiMeasureData existing = loadByKey(entity).getValue();
+        if (existing != null && LOCKED_YES.equals(existing.getLocked())) {
+            validateKpiPeriodType(existing);
+            if (!LOCKED_NO.equals(StringUtils.defaultIfBlank(entity.getLocked(), LOCKED_NO))) {
                 throw new ServiceException("KPI measure data is locked. Set Locked to No and save to unlock it first.");
             }
             existing.setLocked(LOCKED_NO);
             this.mdKpiMeasureDataService.update(existing).getValueEmptyThrowMessage();
             return this.mdKpiMeasureDataService.selectByEntityPrimaryKey(existing);
+        }
+        MdKpiMeasureData normalized = normalizeForSave(entity);
+        if (existing == null) {
+            return this.mdKpiMeasureDataService.insert(normalized);
         }
         normalized.setOid(existing.getOid());
         this.mdKpiMeasureDataService.update(normalized).getValueEmptyThrowMessage();
@@ -137,7 +148,9 @@ public class KpiMeasureDataLogicServiceImpl implements IKpiMeasureDataLogicServi
         if (LOCKED_YES.equals(existing.getLocked())) {
             throw new ServiceException("KPI measure data is locked.");
         }
-        return this.mdKpiMeasureDataService.delete(entity);
+        DefaultResult<Boolean> result = this.mdKpiMeasureDataService.delete(existing);
+        measureMapper.invalidateScores(existing);
+        return result;
     }
 
     @Override
@@ -453,7 +466,7 @@ public class KpiMeasureDataLogicServiceImpl implements IKpiMeasureDataLogicServi
 
     private MdKpiMeasureData normalizeForSave(MdKpiMeasureData entity) throws ServiceException {
         MdKpiMeasureData normalized = normalizeKey(entity);
-        validateKpiPeriodType(normalized);
+        MdKpi kpi = validateKpiPeriodType(normalized);
         normalized.setOid(entity.getOid());
         normalized.setMeasureDate(toMeasureDate(normalized.getPeriodType(), normalized.getPeriodKey()));
         normalized.setTargetValue(entity.getTargetValue());
@@ -464,10 +477,21 @@ public class KpiMeasureDataLogicServiceImpl implements IKpiMeasureDataLogicServi
         normalized.setSourceRef(StringUtils.defaultIfBlank(entity.getSourceRef(), null));
         normalized.setEvidenceText(StringUtils.defaultIfBlank(entity.getEvidenceText(), null));
         normalized.setLocked(StringUtils.defaultIfBlank(entity.getLocked(), LOCKED_NO));
+        BigDecimal target = FormulaUtils.resolveTarget(kpi, normalized);
+        if (target != null && target.signum() == 0) {
+            MdFormula key = new MdFormula();
+            key.setOid(FormulaUtils.resolveFormulaOid(kpi));
+            MdFormula formula = formulaService.selectByEntityPrimaryKey(key).getValueEmptyThrowMessage();
+            try {
+                KpiScoreCalculationUtils.calculateRawScore(kpi, normalized, formula);
+            } catch (ArithmeticException | NumberFormatException e) {
+                throw new ServiceException("KPI " + kpi.getKpiCode() + ": " + e.getMessage());
+            }
+        }
         return normalized;
     }
 
-    private void validateKpiPeriodType(MdKpiMeasureData entity) throws ServiceException {
+    private MdKpi validateKpiPeriodType(MdKpiMeasureData entity) throws ServiceException {
         if (!isValidPeriodKey(entity.getPeriodType(), entity.getPeriodKey())) {
             throw new ServiceException("Invalid period key for period type: " + entity.getPeriodType() + ".");
         }
@@ -481,7 +505,9 @@ public class KpiMeasureDataLogicServiceImpl implements IKpiMeasureDataLogicServi
                 && !Strings.CS.equals(kpi.getPeriodType(), entity.getPeriodType())) {
             throw new ServiceException("Period type must match the KPI period type: " + kpi.getPeriodType() + ".");
         }
+        return kpi;
     }
+
     private java.util.Date toMeasureDate(String periodType, String periodKey) throws ServiceException {
         return PeriodKeyUtils.toDate(periodType, periodKey);
     }

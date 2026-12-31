@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatReportScore as numberText } from '@/utils/formatReportScore';
 import { onMounted, ref, watch } from 'vue';
 import { toast } from 'vue3-toastify';
 import 'vue3-toastify/dist/index.css';
@@ -38,7 +39,6 @@ const riskHtml = (value: string) => {
     return `<span class="badge ${style}">${value || '-'}</span>`;
 };
 const lifecycleHtml = (value: string) => `<span class="badge ${value === 'OPEN' ? 'text-bg-warning' : 'text-bg-secondary'}">${value || '-'}</span>`;
-const numberText = (value: any) => value == null ? '-' : Number(value).toFixed(2);
 const dateText = (value: any) => value ? new Date(value).toLocaleString() : '-';
 const isSearchNoData = (message: any) => String(message || '').toLowerCase().includes('search no data');
 const validatePeriodPair = (periodType: string, periodKey: string, allowBothBlank: boolean) => {

@@ -19,6 +19,7 @@ public class MdInsightRecommendation extends MdInsightRecommendationKey {
     private String status;
     private String acceptedFlag;
     private String actionCreatedFlag;
+    private String actionItemOid;
     private String cuserid;
     private Date cdate;
     private String uuserid;
@@ -41,6 +42,8 @@ public class MdInsightRecommendation extends MdInsightRecommendationKey {
     public void setStatus(String status) { this.status = status; }
     public String getAcceptedFlag() { return acceptedFlag; }
     public void setAcceptedFlag(String acceptedFlag) { this.acceptedFlag = acceptedFlag; }
+    public String getActionItemOid() { return actionItemOid; }
+    public void setActionItemOid(String actionItemOid) { this.actionItemOid = actionItemOid; }
     public String getActionCreatedFlag() { return actionCreatedFlag; }
     public void setActionCreatedFlag(String actionCreatedFlag) { this.actionCreatedFlag = actionCreatedFlag; }
     @CreateUserField(name = "cuserid") public String getCuserid() { return cuserid; }

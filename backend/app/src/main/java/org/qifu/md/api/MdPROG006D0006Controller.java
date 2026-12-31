@@ -212,6 +212,9 @@ public class MdPROG006D0006Controller extends CoreApiSupport {
             view.setOwnerList(ownerList);
             view.setInitiativeList(loadInitiativeList(objective.getOid()));
             view.setSnapshot(loadLatestSnapshot(objective.getOid(), request.getPeriodKey()));
+            if (StringUtils.isNotBlank(request.getPeriodKey()) && view.getSnapshot() == null) {
+                objective.setProgressValue(BigDecimal.ZERO);
+            }
             view.setKeyResultDetailList(loadKeyResultDetailList(objective.getOid(), request.getPeriodKey()));
             views.add(view);
         }
@@ -258,7 +261,7 @@ public class MdPROG006D0006Controller extends CoreApiSupport {
         if (StringUtils.isNotBlank(periodKey)) {
             params.put("periodKeyTo", StringUtils.trim(periodKey));
         }
-        List<MdOkrSnapshot> snapshotList = this.mdOkrSnapshotService.selectListByParams(params, "PERIOD_KEY, SNAPSHOT_AT", "DESC").getValue();
+        List<MdOkrSnapshot> snapshotList = this.mdOkrSnapshotService.selectListByParams(params, "PERIOD_KEY DESC, SNAPSHOT_AT", "DESC").getValue();
         return snapshotList == null || snapshotList.isEmpty() ? null : snapshotList.get(0);
     }
 
@@ -275,6 +278,7 @@ public class MdPROG006D0006Controller extends CoreApiSupport {
             OkrSnapshotKeyResultDetail detail = new OkrSnapshotKeyResultDetail();
             detail.setKeyResult(keyResult);
             detail.setCheckinList(loadCheckinList(keyResult.getOid(), periodDate));
+            if (periodDate != null) detail.applyCheckinAtCutoff();
             detailList.add(detail);
         }
         return detailList;
@@ -286,7 +290,7 @@ public class MdPROG006D0006Controller extends CoreApiSupport {
         if (periodDate != null) {
             params.put("checkinDateEnd", periodDate);
         }
-        List<MdOkrCheckin> checkinList = this.mdOkrCheckinService.selectListByParams(params, "CHECKIN_DATE, CDATE", "DESC").getValue();
+        List<MdOkrCheckin> checkinList = this.mdOkrCheckinService.selectListByParams(params, "CHECKIN_DATE DESC, CDATE DESC, OID", "DESC").getValue();
         return checkinList == null ? new ArrayList<>() : checkinList;
     }
 

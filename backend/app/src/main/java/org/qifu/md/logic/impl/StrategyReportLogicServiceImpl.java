@@ -134,6 +134,9 @@ public class StrategyReportLogicServiceImpl implements IStrategyReportLogicServi
             throw new ServiceException("Please enter period key.");
         }
         String dataForType = StringUtils.defaultIfBlank(request.getDataForType(), DATA_FOR_GLOBAL);
+        if (!DATA_FOR_GLOBAL.equals(dataForType) && !DATA_FOR_ACCOUNT.equals(dataForType) && !DATA_FOR_ORG.equals(dataForType)) {
+            throw new ServiceException("Invalid strategy data scope.");
+        }
         request.setDataForType(dataForType);
         if (DATA_FOR_ACCOUNT.equals(dataForType) && StringUtils.isBlank(request.getAccount())) {
             throw new ServiceException("Please select account.");
@@ -194,6 +197,7 @@ public class StrategyReportLogicServiceImpl implements IStrategyReportLogicServi
         for (MdStrategyObjectiveLink link : loadLinks(objective.getOid())) {
             StrategyReportLinkView linkView = buildLinkView(link, request);
             linkViews.add(linkView);
+            if (linkView.getScoreValue() == null) continue;
             objectiveAccumulator.addScore(linkView.getScoreValue(), link.getWeightValue());
             if (LINK_TYPE_KPI.equals(link.getLinkType())) {
                 objectiveView.setKpiCount(objectiveView.getKpiCount() + 1);
@@ -304,7 +308,7 @@ public class StrategyReportLogicServiceImpl implements IStrategyReportLogicServi
         if (DATA_FOR_ORG.equals(request.getDataForType())) {
             params.put("orgOid", request.getOrgOid());
         }
-        List<MdOkrSnapshot> snapshots = this.mdOkrSnapshotService.selectListByParams(params, "PERIOD_KEY, SNAPSHOT_AT", "DESC").getValue();
+        List<MdOkrSnapshot> snapshots = this.mdOkrSnapshotService.selectListByParams(params, "PERIOD_KEY DESC, SNAPSHOT_AT", "DESC").getValue();
         return CollectionUtils.isEmpty(snapshots) ? null : snapshots.get(0);
     }
 
@@ -360,9 +364,10 @@ public class StrategyReportLogicServiceImpl implements IStrategyReportLogicServi
             List<StrategyReportThemeView> themeViews) {
         MdStrategySnapshot snapshot = new MdStrategySnapshot();
         snapshot.setWorkspaceOid(request.getWorkspaceOid());
+        snapshot.setScopeKey(MdStrategySnapshot.scopeFor(request.getDataForType(), request.getOrgOid(), request.getAccount()));
         snapshot.setPeriodType(StringUtils.trim(request.getPeriodType()));
         snapshot.setPeriodKey(StringUtils.trim(request.getPeriodKey()));
-        snapshot.setScoreValue(accumulator.score());
+        snapshot.setScoreValue(accumulator.scoreCount == 0 ? BigDecimal.ZERO : accumulator.score());
         snapshot.setKpiCount(accumulator.getKpiCount());
         snapshot.setOkrCount(accumulator.getOkrCount());
         snapshot.setCalculationTrace(toCalculationTrace(themeViews));
@@ -383,6 +388,7 @@ public class StrategyReportLogicServiceImpl implements IStrategyReportLogicServi
     private MdStrategySnapshot loadSnapshotByKey(MdStrategySnapshot snapshot) throws ServiceException {
         Map<String, Object> params = new HashMap<>();
         params.put("workspaceOid", snapshot.getWorkspaceOid());
+        params.put("scopeKey", snapshot.getScopeKey());
         params.put("periodType", snapshot.getPeriodType());
         params.put("periodKey", snapshot.getPeriodKey());
         List<MdStrategySnapshot> snapshots = this.mdStrategySnapshotService.selectListByParams(params).getValue();
@@ -446,7 +452,7 @@ public class StrategyReportLogicServiceImpl implements IStrategyReportLogicServi
                 return weightedScore.divide(weightTotal, 4, RoundingMode.HALF_UP);
             }
             if (scoreCount == 0) {
-                return BigDecimal.ZERO;
+                return null;
             }
             return simpleScore.divide(BigDecimal.valueOf(scoreCount), 4, RoundingMode.HALF_UP);
         }
