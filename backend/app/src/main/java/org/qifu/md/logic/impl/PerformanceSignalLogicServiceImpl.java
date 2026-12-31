@@ -162,10 +162,13 @@ public class PerformanceSignalLogicServiceImpl implements IPerformanceSignalLogi
         List<MdStrategySnapshot> snapshots = strategySnapshotService
                 .selectListByParams(query, "PERIOD_TYPE, PERIOD_KEY, WORKSPACE_OID", "ASC").getValue();
         PerformanceSignalGenerationResult generation = new PerformanceSignalGenerationResult();
-        generation.setSnapshotCount(snapshots == null ? 0 : snapshots.size());
+        int eligible = 0;
         for (MdStrategySnapshot snapshot : safeList(snapshots)) {
+            if (!snapshot.hasScoredSources()) continue;
             saveSignal(buildStrategyScoreStatusSignal(snapshot), generation);
+            eligible++;
         }
+        generation.setSnapshotCount(eligible);
         return generationResult(generation, "Strategy signals generated.");
     }
 
@@ -323,6 +326,10 @@ public class PerformanceSignalLogicServiceImpl implements IPerformanceSignalLogi
         signal.setStatusCode(status);
         applyStatusLifecycle(signal, status);
         Map<String, Object> evidence = new LinkedHashMap<>();
+        String scope = snapshot.getScopeKey();
+        if (StringUtils.startsWith(scope, "ORG:")) signal.setOrgOid(scope.substring(4));
+        if (StringUtils.startsWith(scope, "ACCOUNT:")) signal.setOwnerAccount(scope.substring(8));
+        evidence.put("scopeKey", scope);
         evidence.put("source", "STRATEGY_SNAPSHOT");
         evidence.put("workspaceOid", snapshot.getWorkspaceOid());
         evidence.put("snapshotOid", snapshot.getOid());

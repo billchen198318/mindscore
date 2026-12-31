@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
+import org.qifu.base.exception.ServiceException;
 import org.qifu.base.model.ScriptTypeCode;
 import org.qifu.md.entity.MdKpi;
 import org.qifu.md.entity.MdKpiMeasureData;
@@ -139,7 +140,20 @@ public class FormulaUtils {
         }
     }
 
-    private static BigDecimal resolveTarget(MdKpi kpi, MdKpiMeasureData measureData) {
+    public static String resolveFormulaOid(MdKpi kpi) throws ServiceException {
+        if (kpi == null) {
+            throw new ServiceException("KPI cannot be null.");
+        }
+        if ("AUTO".equals(kpi.getFormulaSelectionMode()) && StringUtils.isNotBlank(kpi.getRecommendedFormulaOid())) {
+            return kpi.getRecommendedFormulaOid();
+        }
+        if (StringUtils.isNotBlank(kpi.getFormulaOid())) {
+            return kpi.getFormulaOid();
+        }
+        throw new ServiceException("KPI formula is not configured.");
+    }
+
+    public static BigDecimal resolveTarget(MdKpi kpi, MdKpiMeasureData measureData) {
         if (measureData != null && measureData.getTargetValue() != null) {
             return measureData.getTargetValue();
         }

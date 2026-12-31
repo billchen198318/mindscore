@@ -58,6 +58,7 @@ const btnClear = () => {
     queryPageStore.clearData();
     dsList.value = [];
     clearGridConfig();
+    btnQuery();
 };
 
 const changeQueryGridRow = (row: number) => {
@@ -145,6 +146,11 @@ const loadOptionMaps = async () => {
     } catch (e: any) {
         toast.warning(e?.message || e);
     }
+};
+
+const searchFromFirstPage = () => {
+    setConfigPage(queryPageStore.gridConfig, 1);
+    btnQuery();
 };
 
 const btnQuery = async () => {
@@ -322,7 +328,7 @@ onMounted(async () => {
     </div>
     <div class="row mt-3">
       <div class="col-12 d-flex gap-2">
-        <button type="button" class="btn btn-primary" @click="btnQuery"><i class="bi bi-search"></i> 查詢</button>
+        <button type="button" class="btn btn-primary" @click="searchFromFirstPage"><i class="bi bi-search"></i> 查詢</button>
         <button type="button" class="btn btn-outline-secondary" @click="btnClear"><i class="bi bi-eraser"></i> 清除</button>
       </div>
     </div>

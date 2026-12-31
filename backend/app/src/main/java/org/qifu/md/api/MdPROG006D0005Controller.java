@@ -98,7 +98,7 @@ public class MdPROG006D0005Controller extends CoreApiSupport {
                         .fullEquals("orgOid")
                         .fullEquals("account")
                         .value(),
-                    searchBody.getPageOf().orderBy("PERIOD_KEY, SNAPSHOT_AT").sortTypeDesc());
+                    searchBody.getPageOf().orderBy("PERIOD_KEY").sortTypeDesc());
             this.setQueryResponseJsonResult(queryResult, result, searchBody.getPageOf());
         } catch (ServiceException | ControllerException e) {
             this.noSuccessResult(result, e);
@@ -223,6 +223,7 @@ public class MdPROG006D0005Controller extends CoreApiSupport {
             OkrSnapshotKeyResultDetail detail = new OkrSnapshotKeyResultDetail();
             detail.setKeyResult(keyResult);
             detail.setCheckinList(this.loadCheckinList(keyResult.getOid(), periodDate));
+            if (periodDate != null) detail.applyCheckinAtCutoff();
             detailList.add(detail);
         }
         return detailList;
@@ -234,7 +235,7 @@ public class MdPROG006D0005Controller extends CoreApiSupport {
         if (periodDate != null) {
             params.put("checkinDateEnd", periodDate);
         }
-        List<MdOkrCheckin> checkinList = this.mdOkrCheckinService.selectListByParams(params, "CHECKIN_DATE, CDATE", "DESC").getValue();
+        List<MdOkrCheckin> checkinList = this.mdOkrCheckinService.selectListByParams(params, "CHECKIN_DATE DESC, CDATE DESC, OID", "DESC").getValue();
         return checkinList == null ? new ArrayList<>() : checkinList;
     }
 

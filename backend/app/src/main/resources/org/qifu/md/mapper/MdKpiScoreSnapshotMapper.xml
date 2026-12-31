@@ -28,10 +28,11 @@
   <select id="selectByPrimaryKey" parameterType="java.lang.String" resultMap="BaseResultMap">
     select *
     from <include refid="org.qifu.core.mapper.DB1Config.schema"/>md_kpi_score_snapshot
-    where OID = #{oid,jdbcType=CHAR}
+    where OID = #{oid,jdbcType=CHAR} AND IS_VALID = 'Y'
   </select>  
   
   <sql id="baseConditions">
+    AND IS_VALID = 'Y'
     <if test="oid != null and oid != ''.toString() ">
         AND OID = #{oid,jdbcType=CHAR}
     </if>

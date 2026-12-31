@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatReportScore } from '@/utils/formatReportScore';
 import { computed, ref, onMounted, watch } from 'vue';
 import { toast } from 'vue3-toastify';
 import 'vue3-toastify/dist/index.css';
@@ -64,7 +65,7 @@ const dashboardTabs = [
 ];
 
 const numberDisplay = (value: any) => value == null ? '0' : value;
-const scoreDisplay = (value: any) => value == null ? '0' : Number(value).toFixed(2);
+const scoreDisplay = (value: any) => formatReportScore(value, '0');
 const isPeriodRangeMode = computed(() => queryPageStore.queryParam.periodMode === 'RANGE');
 const periodPickerType = computed(() => queryPageStore.queryParam.periodType);
 
@@ -117,8 +118,9 @@ const requestBody = () => ({
 const tbRefresh = () => btnQuery();
 const tbQueryFieldShow = () => qFieldShow.value = !qFieldShow.value;
 
-const btnClear = () => {
-    queryPageStore.clearData();
+let queryVersion = 0;
+
+const clearResults = () => {
     dashboard.value = null;
     alertList.value = [];
     orgSummaryList.value = [];
@@ -126,6 +128,13 @@ const btnClear = () => {
     delayedActionList.value = [];
     atRiskObjectiveList.value = [];
     setConfigTotal(queryPageStore.gridConfig, 0);
+};
+
+const btnClear = () => {
+    queryVersion++;
+    hideLoading();
+    queryPageStore.clearData();
+    clearResults();
 };
 
 const initAlertGridConfig = () => getGridConfig(
@@ -191,13 +200,13 @@ const loadOptionLists = async () => {
 };
 
 const btnQuery = async () => {
+    const version = ++queryVersion;
     showLoading();
-    dashboard.value = null;
-    alertList.value = [];
+    clearResults();
     try {
         const axiosInstance = getAxiosInstance();
         const response = await axiosInstance.post(import.meta.env.VITE_API_URL + PageConstants.eventNamespace + '/dashboard', requestBody());
-        hideLoading();
+        if (version !== queryVersion) return;
         if (response.data) {
             if (import.meta.env.VITE_SUCCESS_FLAG != response.data.success) {
                 toast.warning(escapeQifuHtmlMsg(response.data.message));
@@ -216,9 +225,11 @@ const btnQuery = async () => {
             setConfigTotal(queryPageStore.gridConfig, 0);
         }
     } catch (e: any) {
-        hideLoading();
+        if (version !== queryVersion) return;
         setConfigTotal(queryPageStore.gridConfig, 0);
         toast.warning(e?.message || e);
+    } finally {
+        if (version === queryVersion) hideLoading();
     }
 };
 
@@ -284,6 +295,11 @@ onMounted(async () => {
             { label: 'Cycle OID', field: 'cycleOid' }
         ]
     );
+});
+
+watch(() => queryPageStore.queryParam.dataForType, type => {
+    if (type !== 'ORG') queryPageStore.queryParam.orgOid = '';
+    if (type !== 'ACCOUNT') queryPageStore.queryParam.account = '';
 });
 
 watch(periodPickerType, (value) => {
@@ -366,7 +382,8 @@ watch(() => queryPageStore.queryParam.periodMode, (value) => {
       </div>
       <div class="col-md-2">
         <div class="form-group form-floating">
-          <select class="form-select" id="account" v-model="queryPageStore.queryParam.account">
+          <select class="form-select" id="account" v-model="queryPageStore.queryParam.account"
+                  @change="queryPageStore.queryParam.dataForType = 'ACCOUNT'">
             <option value="">All</option>
             <option v-for="item in memberList" :key="item.oid" :value="item.account">{{ item.account }} - {{ item.displayName }}</option>
           </select>
@@ -375,7 +392,8 @@ watch(() => queryPageStore.queryParam.periodMode, (value) => {
       </div>
       <div class="col-md-3">
         <div class="form-group form-floating">
-          <select class="form-select" id="orgOid" v-model="queryPageStore.queryParam.orgOid">
+          <select class="form-select" id="orgOid" v-model="queryPageStore.queryParam.orgOid"
+                  @change="queryPageStore.queryParam.dataForType = 'ORG'">
             <option value="">All</option>
             <option v-for="item in orgList" :key="item.oid" :value="item.oid">{{ item.orgCode }} - {{ item.orgName }}</option>
           </select>

@@ -73,7 +73,7 @@ public class MdPROG006D0004Controller extends CoreApiSupport {
                         .fullEquals("checkinDateStart")
                         .fullEquals("checkinDateEnd")
                         .value(),
-                    searchBody.getPageOf().orderBy("CHECKIN_DATE, CDATE").sortTypeDesc());
+                    searchBody.getPageOf().orderBy("CHECKIN_DATE").sortTypeDesc());
             this.setQueryResponseJsonResult(queryResult, result, searchBody.getPageOf());
         } catch (ServiceException | ControllerException e) {
             this.noSuccessResult(result, e);

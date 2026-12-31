@@ -2,24 +2,32 @@ import axios from "axios";
 import { useBaseStore } from '../store/baseStore';
 import type { User, MenuItem, Program } from '../types';
 
-// 2026-05-23 add to prevent refresh token storm
-let isRefreshing = false;
-let failedQueue: any[] = [];
-let interceptorsAttached = false;
+import { canRefreshSession, createSessionRefresh } from '../utils/authSession';
+export { isValidAuthResponse } from '../utils/authSession';
 
-const processQueue = (error: any, token: string | null = null) => {
-  failedQueue.forEach(prom => {
-    if (error) {
-      if (typeof error === 'object' && error !== null) {
-        error.__isRefreshed = true;
-      }
-      prom.reject(error);
-    } else {
-      prom.resolve(token);
-    }
-  });
-  failedQueue = [];
-};
+let interceptorsAttached = false;
+let redirectingToLogin = false;
+const refreshBrowserSession = createSessionRefresh();
+
+export function redirectToLogin() {
+  if (typeof window === 'undefined' || redirectingToLogin) return;
+  redirectingToLogin = true;
+  userLogoutClearCookie();
+  alert('作業逾時或無相關使用授權，請重新登入');
+  window.location.replace('/login');
+}
+
+export function refreshSession(apiUrl: string) {
+  const request = () => axios.post(apiUrl + '/auth/refreshNewToken', {
+    accessToken: '', refreshToken: ''
+  }, {
+    withCredentials: true,
+    headers: { 'X-XSRF-TOKEN': getCsrfTokenCookie() }
+  }).then(response => response.data);
+  // Never share a pending promise across server-side requests.
+  const refresh = typeof window === 'undefined' ? createSessionRefresh() : refreshBrowserSession;
+  return refresh(request, redirectToLogin);
+}
 
 // GET COOKIE
 export function getCookie(name: string): string {
@@ -222,83 +230,14 @@ export function getAxiosInstance() {
     }
     return response;
   }, function (error) {
-    if (error.response) {
-      const status = error.response.status;
-      const baseStore = useBaseStore();
-      const url = error.config.url || '';
-      
-      const isLoginPage = typeof window !== 'undefined' && window.location.pathname === '/login';
-      const isExcluded = url.indexOf('/auth/signin') > -1 || 
-                         url.indexOf('/auth/logout') > -1 || 
-                         url.indexOf('/auth/validLogined') > -1 || 
-                         url.indexOf('/auth/refreshNewToken') > -1 ||
-                         url.indexOf('/auth/passwordReset/') > -1 ||
-                         isLoginPage;
-
-      switch (status) {
-        case 401:
-          const refreshTokeUrl = config.public.apiUrl + '/auth/refreshNewToken';
-          if (url.indexOf('/auth/refreshNewToken') > -1) {
-            if (typeof window !== 'undefined') {
-              alert('請重新登入系統!');
-              window.location.href = '/login';
-            }
-            return error.response;
-          }
-          
-          if (!isExcluded && !error.__isRefreshed) {
-            const originalRequest = error.config;
-            if (isRefreshing) {
-              return new Promise((resolve, reject) => {
-                failedQueue.push({ resolve, reject });
-              }).then(() => axios(originalRequest)).catch(err => {
-                if (err && typeof err === 'object') err.__isRefreshed = true;
-                return Promise.reject(err);
-              });
-            }
-            isRefreshing = true;
-            return new Promise((resolve, reject) => {
-              axios.post(refreshTokeUrl, {
-                accessToken: '',
-                refreshToken: ''
-              }, {
-                withCredentials: true
-              })
-              .then((response) => {
-                if (!response.data) {
-                  if (typeof window !== 'undefined') {
-                    alert('請重新登入系統!');
-                    window.location.href = '/login';
-                  }
-                  processQueue(new Error('no data'), null);
-                  reject(response);
-                } else {
-                  processQueue(null, null);
-                  resolve(axios(originalRequest));
-                }
-              })
-              .catch((err) => {
-                isRefreshing = false;
-                processQueue(err, null);
-                userLogoutClearCookie();
-                if (typeof window !== 'undefined') {
-                  alert(`${err.response?.status || 'Unknown'}: 作業逾時或無相關使用授權，請重新登入`);
-                  window.location.href = '/login';
-                }
-                if (err && typeof err === 'object') err.__isRefreshed = true;
-                reject(err);
-              })
-              .finally(() => {
-                isRefreshing = false;
-              });
-            });
-          }
-          break;
-        default:
-          break;
-      }
+    const original = error.config;
+    if (error.response?.status !== 401 || !original || original.__isRefreshed
+        || !canRefreshSession(original.url || '')
+        || (typeof window !== 'undefined' && window.location.pathname === '/login')) {
+      return Promise.reject(error);
     }
-    return Promise.reject(error);
+    original.__isRefreshed = true;
+    return refreshSession(config.public.apiUrl).then(() => axios(original));
   });
   return axios;
 }

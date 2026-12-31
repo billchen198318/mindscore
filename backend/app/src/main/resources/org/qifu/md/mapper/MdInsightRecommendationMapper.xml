@@ -11,6 +11,7 @@
     <result column="PRIORITY_NO" jdbcType="INTEGER" property="priorityNo" />
     <result column="STATUS" jdbcType="VARCHAR" property="status" />
     <result column="ACCEPTED_FLAG" jdbcType="VARCHAR" property="acceptedFlag" />
+    <result column="ACTION_ITEM_OID" jdbcType="CHAR" property="actionItemOid" />
     <result column="ACTION_CREATED_FLAG" jdbcType="VARCHAR" property="actionCreatedFlag" />
     <result column="CUSERID" jdbcType="VARCHAR" property="cuserid" />
     <result column="CDATE" jdbcType="TIMESTAMP" property="cdate" />
@@ -23,6 +24,12 @@
     select *
     from <include refid="org.qifu.core.mapper.DB1Config.schema"/>md_insight_recommendation
     where OID = #{oid,jdbcType=CHAR}
+  </select>
+
+  <select id="selectForAction" parameterType="java.lang.String" resultMap="BaseResultMap">
+    select * from <include refid="org.qifu.core.mapper.DB1Config.schema"/>md_insight_recommendation
+    where OID = #{oid,jdbcType=CHAR} and IS_DELETED = 0
+    for update
   </select>
 
   <sql id="baseConditions">
@@ -112,7 +119,10 @@
       <if test="priorityNo != null">PRIORITY_NO = #{priorityNo,jdbcType=INTEGER},</if>
       <if test="status != null">STATUS = #{status,jdbcType=VARCHAR},</if>
       <if test="acceptedFlag != null">ACCEPTED_FLAG = #{acceptedFlag,jdbcType=VARCHAR},</if>
-      <if test="actionCreatedFlag != null">ACTION_CREATED_FLAG = #{actionCreatedFlag,jdbcType=VARCHAR},</if>
+      <if test="actionItemOid != null">
+        ACTION_CREATED_FLAG = 'Y',
+        ACTION_ITEM_OID = #{actionItemOid,jdbcType=CHAR},
+      </if>
       <if test="uuserid != null">UUSERID = #{uuserid,jdbcType=VARCHAR},</if>
       <if test="udate != null">UDATE = #{udate,jdbcType=TIMESTAMP},</if>
       <if test="isDeleted != null">IS_DELETED = #{isDeleted,jdbcType=INTEGER},</if>

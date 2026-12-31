@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatReportScore as formatScore } from '@/utils/formatReportScore';
 import { computed, ref, onMounted, watch } from 'vue';
 import { toast } from 'vue3-toastify';
 import 'vue3-toastify/dist/index.css';
@@ -82,13 +83,6 @@ const defaultPeriodKey = () => {
     return '';
 };
 
-const formatScore = (value: any) => {
-    if (value === null || value === undefined || value === '') {
-        return '-';
-    }
-    const numberValue = Number(value);
-    return Number.isNaN(numberValue) ? value : numberValue.toFixed(2);
-};
 const accountName = (account: string) => {
     const item = memberList.value.find((member: any) => member.account === account);
     return item ? item.account + (item.displayName ? ' - ' + item.displayName : '') : account;
@@ -292,13 +286,13 @@ watch(periodPickerType, () => {
                     <div class="small text-muted">{{ report.snapshot.periodType }} / {{ report.snapshot.periodKey }} / {{ report.snapshot.snapshotAt }}</div>
                 </div>
                 <div class="text-end">
-                    <div class="display-6">{{ formatScore(report.snapshot.scoreValue) }}</div>
+                    <div class="display-6">{{ formatScore(report.snapshot.kpiCount || report.snapshot.okrCount ? report.snapshot.scoreValue : null) }}</div>
                     <div class="small text-muted">Strategy Score</div>
                 </div>
             </div>
             <div class="row g-2 mt-3">
-                <div class="col-md-3"><span class="text-muted">KPI Links</span> {{ report.snapshot.kpiCount }}</div>
-                <div class="col-md-3"><span class="text-muted">OKR Links</span> {{ report.snapshot.okrCount }}</div>
+                <div class="col-md-3"><span class="text-muted">Scored KPIs</span> {{ report.snapshot.kpiCount }}</div>
+                <div class="col-md-3"><span class="text-muted">Scored OKRs</span> {{ report.snapshot.okrCount }}</div>
                 <div class="col-md-3"><span class="text-muted">Themes</span> {{ report.themeList.length }}</div>
                 <div class="col-md-3"><span class="text-muted">Snapshot OID</span> {{ report.snapshot.oid }}</div>
             </div>

@@ -1,0 +1,27 @@
+-- Rebuild current OKR values from dated check-ins. Leave KRs without a check-in alone.
+START TRANSACTION;
+UPDATE md_okr_key_result k
+JOIN (
+    SELECT KR_OID, CURRENT_VALUE, PROGRESS_VALUE,
+           ROW_NUMBER() OVER (PARTITION BY KR_OID ORDER BY CHECKIN_DATE DESC, CDATE DESC, OID DESC) AS rn
+    FROM md_okr_checkin
+) c ON c.KR_OID = k.OID AND c.rn = 1
+SET k.CURRENT_VALUE = c.CURRENT_VALUE, k.PROGRESS_VALUE = c.PROGRESS_VALUE
+WHERE NOT (k.CURRENT_VALUE <=> c.CURRENT_VALUE) OR k.PROGRESS_VALUE <> c.PROGRESS_VALUE;
+
+UPDATE md_okr_objective o
+JOIN (
+    SELECT OBJECTIVE_OID,
+           LEAST(100, ROUND(COALESCE(
+               SUM(GREATEST(WEIGHT_VALUE,0) * PROGRESS_VALUE) / NULLIF(SUM(GREATEST(WEIGHT_VALUE,0)),0),
+               AVG(PROGRESS_VALUE)),4)) AS progress
+    FROM md_okr_key_result
+    WHERE STATUS = 'ACTIVE'
+    GROUP BY OBJECTIVE_OID
+) r ON r.OBJECTIVE_OID = o.OID
+SET o.PROGRESS_VALUE = r.progress
+WHERE o.PROGRESS_VALUE <> r.progress AND EXISTS (
+    SELECT 1 FROM md_okr_key_result k JOIN md_okr_checkin c ON c.KR_OID = k.OID
+    WHERE k.OBJECTIVE_OID = o.OID AND k.STATUS = 'ACTIVE'
+);
+COMMIT;

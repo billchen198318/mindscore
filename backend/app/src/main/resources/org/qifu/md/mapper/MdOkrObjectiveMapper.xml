@@ -25,6 +25,24 @@
   </select>  
   
   <sql id="baseConditions">
+    <if test="orgOid != null and orgOid != ''.toString() ">
+        AND EXISTS (
+            select 1
+            from <include refid="org.qifu.core.mapper.DB1Config.schema"/>md_okr_objective_owner owner
+            where owner.OBJECTIVE_OID = md_okr_objective.OID
+              AND owner.OWNER_TYPE = 'ORG'
+              AND owner.ORG_OID = #{orgOid,jdbcType=CHAR}
+        )
+    </if>
+    <if test="account != null and account != ''.toString() ">
+        AND EXISTS (
+            select 1
+            from <include refid="org.qifu.core.mapper.DB1Config.schema"/>md_okr_objective_owner owner
+            where owner.OBJECTIVE_OID = md_okr_objective.OID
+              AND owner.OWNER_TYPE = 'ACCOUNT'
+              AND owner.ACCOUNT = #{account,jdbcType=VARCHAR}
+        )
+    </if>
     <if test="oid != null and oid != ''.toString() ">
         AND OID = #{oid,jdbcType=CHAR}
     </if>

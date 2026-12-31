@@ -160,6 +160,7 @@ public class MdPROG010D0003Controller extends CoreApiSupport {
         request.setSourceType(StringUtils.trimToEmpty(request.getSourceType()).toUpperCase());
         request.setSeverity(StringUtils.defaultIfBlank(request.getSeverity(), "MEDIUM").toUpperCase());
         request.setEnabledFlag(StringUtils.defaultIfBlank(request.getEnabledFlag(), "Y").toUpperCase());
+        request.setActionExpr(StringUtils.defaultIfBlank(request.getActionExpr(), "{}"));
         request.setPriorityNo(request.getPriorityNo() == null ? 0 : request.getPriorityNo());
         request.setIsDeleted(request.getIsDeleted() == null ? 0 : request.getIsDeleted());
     }

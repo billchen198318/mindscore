@@ -31,6 +31,7 @@ import org.qifu.md.service.IMdKpiMeasureDataService;
 import org.qifu.md.service.IMdKpiScoreColorService;
 import org.qifu.md.service.IMdKpiScoreSnapshotService;
 import org.qifu.md.service.IMdKpiService;
+import org.qifu.md.util.FormulaUtils;
 import org.qifu.md.util.KpiScoreCalculationUtils;
 import org.qifu.md.util.KpiScoreCalculationUtils.CalculationResult;
 import org.qifu.md.util.KpiScoreRecalculationUtils;
@@ -43,7 +44,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.REQUIRED, timeout = 300, readOnly = true)
 public class KpiScoreCalculationLogicServiceImpl implements IKpiScoreCalculationLogicService {
 
-    private static final String FORMULA_AUTO = "AUTO";
     private static final String SCOPE_GLOBAL = "GLOBAL";
     private static final String SCOPE_KPI = "KPI";
 
@@ -80,13 +80,8 @@ public class KpiScoreCalculationLogicServiceImpl implements IKpiScoreCalculation
     public DefaultResult<MdKpiScoreSnapshot> calculateCurrent(MdKpiMeasureData entity) throws ServiceException {
         MdKpiMeasureData measureData = this.kpiMeasureDataLogicService.loadByKey(entity).getValueEmptyThrowMessage();
         MdKpi kpi = loadKpi(measureData.getKpiOid());
-        MdFormula formula = loadFormula(resolveFormulaOid(kpi));
-        CalculationResult calculation = KpiScoreCalculationUtils.calculate(
-                kpi,
-                measureData,
-                formula,
-                loadColorRules(SCOPE_KPI, kpi.getOid()),
-                loadColorRules(SCOPE_GLOBAL, SCOPE_GLOBAL));
+        MdFormula formula = loadFormula(FormulaUtils.resolveFormulaOid(kpi));
+        CalculationResult calculation = calculateGroup(kpi, List.of(measureData), formula);
         MdKpiScoreSnapshot snapshot = toSnapshot(kpi, measureData, formula, calculation);
         MdKpiScoreSnapshot saved = saveOrUpdate(snapshot);
 
@@ -120,7 +115,7 @@ public class KpiScoreCalculationLogicServiceImpl implements IKpiScoreCalculation
             }
             MdKpiMeasureData firstMeasureData = group.get(0);
             MdKpi kpi = loadKpi(firstMeasureData.getKpiOid());
-            MdFormula formula = loadFormula(resolveFormulaOid(kpi));
+            MdFormula formula = loadFormula(FormulaUtils.resolveFormulaOid(kpi));
             CalculationResult calculation = calculateGroup(kpi, group, formula);
             MdKpiScoreSnapshot snapshot = toSnapshot(kpi, firstMeasureData, formula, calculation);
             savedSnapshots.add(saveOrUpdate(snapshot));
@@ -135,18 +130,22 @@ public class KpiScoreCalculationLogicServiceImpl implements IKpiScoreCalculation
     private CalculationResult calculateGroup(MdKpi kpi, List<MdKpiMeasureData> measureDataList, MdFormula formula) throws ServiceException {
         List<MdKpiScoreColor> kpiColorRules = loadColorRules(SCOPE_KPI, kpi.getOid());
         List<MdKpiScoreColor> globalColorRules = loadColorRules(SCOPE_GLOBAL, SCOPE_GLOBAL);
-        if (measureDataList.size() == 1) {
-            return KpiScoreCalculationUtils.calculate(kpi, measureDataList.get(0), formula, kpiColorRules, globalColorRules);
+        try {
+            if (measureDataList.size() == 1) {
+                return KpiScoreCalculationUtils.calculate(kpi, measureDataList.get(0), formula, kpiColorRules, globalColorRules);
+            }
+            MdAggregationMethod aggrMethod = loadAggregationMethod(kpi.getAggrMethodOid());
+            return KpiScoreCalculationUtils.calculateAggregated(
+                    kpi,
+                    measureDataList,
+                    formula,
+                    aggrMethod == null ? null : aggrMethod.getAggrCode(),
+                    aggrMethod == null ? null : aggrMethod.getExpression(),
+                    kpiColorRules,
+                    globalColorRules);
+        } catch (ArithmeticException | NumberFormatException e) {
+            throw new ServiceException("KPI " + kpi.getKpiCode() + ": " + e.getMessage());
         }
-        MdAggregationMethod aggrMethod = loadAggregationMethod(kpi.getAggrMethodOid());
-        return KpiScoreCalculationUtils.calculateAggregated(
-                kpi,
-                measureDataList,
-                formula,
-                aggrMethod == null ? null : aggrMethod.getAggrCode(),
-                aggrMethod == null ? null : aggrMethod.getExpression(),
-                kpiColorRules,
-                globalColorRules);
     }
 
     private MdKpi loadKpi(String kpiOid) throws ServiceException {
@@ -156,19 +155,6 @@ public class KpiScoreCalculationLogicServiceImpl implements IKpiScoreCalculation
         MdKpi key = new MdKpi();
         key.setOid(kpiOid);
         return this.mdKpiService.selectByEntityPrimaryKey(key).getValueEmptyThrowMessage();
-    }
-
-    private String resolveFormulaOid(MdKpi kpi) throws ServiceException {
-        if (kpi == null) {
-            throw new ServiceException("KPI cannot be null.");
-        }
-        if (FORMULA_AUTO.equals(kpi.getFormulaSelectionMode()) && StringUtils.isNotBlank(kpi.getRecommendedFormulaOid())) {
-            return kpi.getRecommendedFormulaOid();
-        }
-        if (StringUtils.isNotBlank(kpi.getFormulaOid())) {
-            return kpi.getFormulaOid();
-        }
-        throw new ServiceException("KPI formula is not configured.");
     }
 
     private MdFormula loadFormula(String formulaOid) throws ServiceException {

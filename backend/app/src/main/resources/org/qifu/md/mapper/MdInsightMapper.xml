@@ -35,6 +35,10 @@
   </select>
 
   <sql id="baseConditions">
+    AND (SOURCE_TYPE != 'KPI' OR NOT EXISTS (
+      SELECT 1 FROM <include refid="org.qifu.core.mapper.DB1Config.schema"/>md_kpi_score_snapshot invalid
+      WHERE invalid.OID = md_insight.SOURCE_OID AND invalid.IS_VALID = 'N'
+    ))
     AND COALESCE(IS_DELETED, 0) = 0
     <if test="oid != null and oid != ''.toString()">AND OID = #{oid,jdbcType=CHAR}</if>
     <if test="tenantOid != null and tenantOid != ''.toString()">AND TENANT_OID = #{tenantOid,jdbcType=CHAR}</if>
