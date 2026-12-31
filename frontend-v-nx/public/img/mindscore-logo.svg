@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 64">
+  <title>MindScore</title>
+  <defs>
+    <linearGradient id="tile" x2="1" y2="1">
+      <stop stop-color="#4285ff"/>
+      <stop offset="1" stop-color="#09bca9"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="13" fill="url(#tile)"/>
+  <path d="M17 45V23L31 36L47 18V45" fill="none" stroke="white"
+        stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="72" y="43" fill="white" font-family="Inter, 'Segoe UI', Arial, sans-serif"
+        font-size="34" font-weight="700" letter-spacing="-.7">Mind<tspan fill="#82ffe0">Score</tspan></text>
+</svg>

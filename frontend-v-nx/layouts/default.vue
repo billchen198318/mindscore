@@ -75,7 +75,9 @@ onMounted(() => {
   <div v-if="baseStore.isLoggedIn" class="app sidebar-mini" :class="{ 'sidenav-toggled': isSidebarToggled }">
     <!-- Navbar-->
     <header class="app-header">
-      <a class="app-header__logo" href="#" @click.prevent="reloadPageLogoClick">MindScore</a>
+      <a class="app-header__logo" href="#" @click.prevent="reloadPageLogoClick">
+        <img src="/img/mindscore-logo.svg" alt="MindScore" width="160" height="38">
+      </a>
       <!-- Sidebar toggle button-->
       <a class="app-sidebar__toggle" href="#" @click.prevent="toggleSidebar" aria-label="Hide Sidebar">
         <h4 style="margin-top: 10px;"><i class="bi bi-list"></i></h4>
@@ -141,6 +143,20 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.app-header__logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+}
+
+@media (max-width: 767.98px) {
+  .app-header__logo img {
+    width: 144px;
+    height: auto;
+  }
+}
+
 /* 原有的 CSS 如果有需要可以保留或在此優化 */
 .treeview-indicator {
   transition: transform 0.3s ease;
